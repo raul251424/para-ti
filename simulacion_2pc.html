@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulación de Transacción Distribuida</title>
+    <!-- Incluimos Tailwind CSS para un estilo moderno y adaptable -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen p-6 flex flex-col items-center">
+
+    <!-- Contenedor principal de la aplicación -->
+    <div class="bg-gray-800 p-8 rounded-xl shadow-2xl max-w-2xl w-full">
+        <!-- Título principal -->
+        <h1 class="text-3xl sm:text-4xl font-bold text-center mb-2">
+            Implementar transacciones distribuidas en un SGBD
+        </h1>
+        <!-- Subtítulo y descripción -->
+        <p class="text-gray-400 text-center mb-6">
+            Simulación del protocolo de confirmación en dos fases (2PC) con saldos de cuentas
+        </p>
+
+        <!-- Sección del estado de las cuentas -->
+        <div class="bg-gray-700 p-6 rounded-lg mb-6">
+            <h2 class="text-xl font-semibold mb-4">Estado de las Cuentas</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div id="accountA" class="bg-gray-900 p-4 rounded-lg text-center">
+                    <p class="text-gray-400 text-sm">Cuenta A (DB 1)</p>
+                    <p class="text-2xl font-bold text-green-400">$1000.00</p>
+                </div>
+                <div id="accountB" class="bg-gray-900 p-4 rounded-lg text-center">
+                    <p class="text-gray-400 text-sm">Cuenta B (DB 2)</p>
+                    <p class="text-2xl font-bold text-green-400">$500.00</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Sección de controles -->
+        <div class="bg-gray-700 p-6 rounded-lg mb-6">
+            <h2 class="text-xl font-semibold mb-4">Simulación de la Transacción</h2>
+            <p class="text-gray-300 mb-4">
+                Ingresa el monto a transferir de la Cuenta A a la Cuenta B. La simulación puede fallar aleatoriamente.
+            </p>
+            
+            <!-- Campo de entrada para el monto de la transferencia -->
+            <div class="mb-4">
+                <label for="transferAmountInput" class="block text-sm font-medium text-gray-400 mb-1">Monto a Transferir:</label>
+                <input type="number" id="transferAmountInput" value="100" min="1" class="w-full bg-gray-900 text-white p-3 rounded-md border border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <!-- Botón para iniciar la simulación -->
+            <button id="startButton" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition duration-300 w-full">
+                Iniciar Transacción Distribuida
+            </button>
+        </div>
+
+        <!-- Sección del registro de eventos (Log) -->
+        <div class="bg-gray-700 p-6 rounded-lg">
+            <h2 class="text-xl font-semibold mb-4">Registro de Eventos</h2>
+            <div id="log" class="bg-gray-900 h-64 overflow-y-scroll p-4 rounded-md text-sm leading-relaxed">
+                <!-- Los mensajes de la simulación se agregarán aquí -->
+                <p class="text-gray-500">Esperando para iniciar la transacción...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Variables para los saldos de las cuentas
+        let accountA_balance = 1000;
+        let accountB_balance = 500;
+
+        // Función para actualizar la visualización de los saldos en la página
+        const updateAccountDisplay = () => {
+            document.getElementById('accountA').querySelector('p:last-child').textContent = `$${accountA_balance.toFixed(2)}`;
+            document.getElementById('accountB').querySelector('p:last-child').textContent = `$${accountB_balance.toFixed(2)}`;
+        };
+
+        // Definimos una función para agregar mensajes al log de la interfaz
+        const appendLog = (message, type = 'info') => {
+            const logElement = document.getElementById('log');
+            const p = document.createElement('p');
+            p.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            
+            // Asignamos clases de color según el tipo de mensaje
+            if (type === 'success') {
+                p.classList.add('text-green-400');
+            } else if (type === 'error') {
+                p.classList.add('text-red-400');
+            } else if (type === 'warn') {
+                p.classList.add('text-yellow-400');
+            } else {
+                p.classList.add('text-gray-300');
+            }
+            
+            logElement.appendChild(p);
+            // Hacemos scroll automático para ver los mensajes más recientes
+            logElement.scrollTop = logElement.scrollHeight;
+        };
+
+        // Función principal para simular la transacción
+        const simulateDistributedTransaction = async () => {
+            const startButton = document.getElementById('startButton');
+            const transferAmountInput = document.getElementById('transferAmountInput');
+            
+            const transferAmount = parseFloat(transferAmountInput.value);
+
+            // Validar que el monto sea un número válido y que la cuenta A tenga suficientes fondos
+            if (isNaN(transferAmount) || transferAmount <= 0) {
+                appendLog('Error: Por favor, ingrese un monto válido.', 'error');
+                return;
+            }
+            if (transferAmount > accountA_balance) {
+                appendLog('Error: La Cuenta A no tiene fondos suficientes para esta transferencia.', 'error');
+                return;
+            }
+
+            startButton.disabled = true; // Desactivar botón durante la simulación
+            document.getElementById('log').innerHTML = ''; // Limpiar log anterior
+            
+            appendLog('--- INICIANDO TRANSACCIÓN DISTRIBUIDA ---');
+            appendLog(`Coordinador: Intentando transferir $${transferAmount.toFixed(2)} de la Cuenta A a la Cuenta B.`);
+
+            // Simulamos 2 bases de datos homogéneas (participantes)
+            const databases = ['DB_Participante_1 (Cuenta A)', 'DB_Participante_2 (Cuenta B)'];
+            const coordinator = 'Coordinador';
+
+            // --- FASE 1: FASE DE PREPARACIÓN (VOTO) ---
+            appendLog(`[${coordinator}] Iniciando la Fase 1: Preparación.`);
+            
+            let allPrepared = true;
+            for (const db of databases) {
+                // Simulación de un fallo aleatorio en uno de los participantes
+                const shouldFail = Math.random() < 0.2; // 20% de probabilidad de fallo
+                
+                await new Promise(resolve => setTimeout(resolve, 1000)); // Espera para simular latencia
+                
+                if (shouldFail) {
+                    appendLog(`[${db}] ¡Voto negativo! Fallo en la preparación.`, 'error');
+                    allPrepared = false;
+                } else {
+                    appendLog(`[${db}] Voto positivo: preparado para confirmar.`, 'success');
+                }
+            }
+            
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            
+            // --- FASE 2: FASE DE CONFIRMACIÓN O ABORTO ---
+            appendLog(`[${coordinator}] Iniciando la Fase 2: Confirmación o Aborto.`);
+            
+            if (allPrepared) {
+                // Todos votaron 'sí', el coordinador envía la orden de commit
+                appendLog(`[${coordinator}] Todos los participantes están listos. Enviando orden de CONFIRMAR.`, 'success');
+                for (const db of databases) {
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                    appendLog(`[${db}] Recibido. Confirmando la transacción.`, 'success');
+                }
+
+                // Aquí es donde se aplican los cambios a las cuentas
+                accountA_balance -= transferAmount;
+                accountB_balance += transferAmount;
+                updateAccountDisplay();
+
+                appendLog('--- TRANSACCIÓN DISTRIBUIDA COMPLETADA CON ÉXITO ---', 'success');
+            } else {
+                // Al menos uno votó 'no', el coordinador envía la orden de abortar
+                appendLog(`[${coordinator}] Un participante ha fallado. Enviando orden de ABORTAR.`, 'error');
+                for (const db of databases) {
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                    appendLog(`[${db}] Recibido. Abortando la transacción.`, 'error');
+                }
+                
+                // Los saldos de las cuentas no cambian
+                appendLog('--- TRANSACCIÓN DISTRIBUIDA ABORTADA ---', 'error');
+            }
+
+            startButton.disabled = false; // Reactivar botón al finalizar
+        };
+
+        // Asignar el evento click al botón
+        document.getElementById('startButton').addEventListener('click', simulateDistributedTransaction);
+        
+        // Inicializar la visualización de las cuentas al cargar la página
+        updateAccountDisplay();
+    </script>
+</body>
+</html>
